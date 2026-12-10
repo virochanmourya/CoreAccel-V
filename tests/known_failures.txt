@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Tests expected to fail on the current RTL, with the open bug they track.
+# Remove a line when its fix lands (the regression reports XPASS as a reminder).
+#
+# test              bug  description
