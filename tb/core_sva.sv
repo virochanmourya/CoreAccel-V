@@ -21,6 +21,11 @@ module core_sva #(
     // EX-stage AGU vs ALU
     input logic        id_ex_mem_read,
     input logic        id_ex_mem_write,
+    input logic        id_ex_jalr,        // JALR in EX
+    // Redirects from EX
+    input logic        pc_redirect,
+    input logic [31:0] redirect_target,
+    input logic        load_use_stall,
     input logic [31:0] ex_eff_addr,
     input logic [31:0] alu_result,
     // Traps: kill of the EX instruction's commit points, redirect targets
@@ -104,6 +109,36 @@ module core_sva #(
     ) else begin
         $display("SVA FAIL a_agu_matches_alu t=%0t agu=0x%08h alu=0x%08h", $time,
                  $sampled(ex_eff_addr), $sampled(alu_result));
+        tb_top.sva_fail();
+    end
+
+    // JALR takes its target from the AGU adder; the ALU computes the same
+    // rs1 + imm. They must agree.
+    a_jalr_target_matches_alu: assert property (
+        @(posedge clk) disable iff (reset)
+        (id_ex_jalr) |-> (ex_eff_addr === alu_result)
+    ) else begin
+        $display("SVA FAIL a_jalr_target_matches_alu t=%0t agu=0x%08h alu=0x%08h", $time,
+                 $sampled(ex_eff_addr), $sampled(alu_result));
+        tb_top.sva_fail();
+    end
+
+    // ---- Redirects ----------------------------------------------------------
+    // pc_redirect is not part of pc_write, which relies on two things: no
+    // load-use stall or EX hold while EX redirects, and the target reaching
+    // the PC in the cycle the branch/jump can move on.
+    a_redirect_not_held: assert property (
+        @(posedge clk) disable iff (reset)
+        pc_redirect |-> (!load_use_stall && !ex_hold)
+    ) else begin
+        $display("SVA FAIL a_redirect_not_held t=%0t", $time);
+        tb_top.sva_fail();
+    end
+    a_redirect_reaches_pc: assert property (
+        @(posedge clk) disable iff (reset)
+        (pc_redirect && !mem_stall && !mem_trap && !mem_mret) |=> (pc_current == $past(redirect_target))
+    ) else begin
+        $display("SVA FAIL a_redirect_reaches_pc t=%0t pc=0x%08h", $time, $sampled(pc_current));
         tb_top.sva_fail();
     end
 
@@ -239,6 +274,10 @@ bind cpu_pipeline_top core_sva #(.TCM_AW(TCM_AW)) u_core_sva (
     .ex_mem_rs2_data   (ex_mem_rs2_data),
     .id_ex_mem_read    (id_ex_mem_read),
     .id_ex_mem_write   (id_ex_mem_write),
+    .id_ex_jalr        (id_ex_jump & id_ex_alu_src),
+    .pc_redirect       (pc_redirect),
+    .redirect_target   (redirect_target),
+    .load_use_stall    (stall),
     .ex_eff_addr       (ex_eff_addr),
     .alu_result        (alu_result),
     .ex_kill           (ex_kill),

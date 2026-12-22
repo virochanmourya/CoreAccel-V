@@ -363,15 +363,18 @@ module cpu_pipeline_top #(
     // A trap or MRET in MEM (mem_redirect) is older than everything in
     // IF/ID/EX: it wins over an EX redirect and over any hold, and flushes
     // IF/ID, ID/EX and EX/MEM (ex_kill blocks the EX instruction's commits).
-    // A branch/jump in EX during mem_stall keeps redirecting the PC and
-    // flushing IF/ID (both idempotent) but must not flush ID/EX: it is
-    // still in EX. The ID/EX bubble of a load-use stall waits likewise, and
-    // also while EX is held: the load in EX that the ID instruction waits
-    // for may itself be held (by the DMA owning TCM port A) and must stay.
-    // (A held EX instruction is never a branch/jump: holds come from
-    // multi-cycle ops and loads/stores, so pc_redirect needs no such term.)
-    assign pc_write        = ~(stall | ex_hold | mem_stall) | pc_redirect | mem_redirect;
-    // A flush wins over a stall in IF/ID, so pc_redirect is not needed here.
+    // A branch/jump in EX during mem_stall keeps flushing IF/ID but must not
+    // flush ID/EX: it is still in EX, with its operands frozen, and writes
+    // the PC in the cycle the stall ends. The ID/EX bubble of a load-use
+    // stall waits likewise, and also while EX is held: the load in EX that
+    // the ID instruction waits for may itself be held (by the DMA owning TCM
+    // port A) and must stay.
+    // pc_redirect is not in pc_write: a load-use stall or an EX hold never
+    // coincides with a branch/jump in EX (holds come from multi-cycle ops and
+    // loads/stores), and under mem_stall the redirect can wait. This keeps
+    // the forwarding -> branch compare path off the PC clock enable.
+    assign pc_write        = ~(stall | ex_hold | mem_stall) | mem_redirect;
+    // A flush wins over a stall in IF/ID, so pc_redirect needs no term here.
     assign if_id_stall     = stall | ex_hold | mem_stall;
     assign if_id_flush     = pc_redirect | mem_redirect;
     assign id_ex_flush     = (((stall & ~ex_hold) | pc_redirect) & ~mem_stall) | mem_redirect;
@@ -908,7 +911,10 @@ module cpu_pipeline_top #(
     end
 
     // ---- Jump Target ----
-    assign jalr_target = alu_result & 32'hFFFFFFFE;
+    // JALR's target is rs1 + imm, which the AGU adder already computes. Taking
+    // it from there, not from alu_result, keeps the barrel shifter and the ALU
+    // result mux off the redirect -> PC path (core_sva checks they agree).
+    assign jalr_target = ex_eff_addr & 32'hFFFFFFFE;
 
     always_comb begin
         if (id_ex_jump && id_ex_alu_src)
