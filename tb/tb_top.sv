@@ -14,6 +14,9 @@
 //   +TRACE=<file>      register write-back log (commit_monitor)
 //   +CLK_SEL=<0/1>     clock-select strap pin level during reset (default 0)
 //   +BOOT_MODE=<0..3>  boot-mode strap pins during reset (default 0)
+//   +NO_PIN_RESET=1    power up as after FPGA configuration with no press of
+//                      the reset button: no clock edge sees the reset pin
+//                      high (default: the pin is held for 5 clocks)
 //   +DBUS_ERRORS=<n>   expected number of unmapped data accesses (default 0)
 //   +ILLEGAL_ERRORS=<n>    expected illegal-instruction traps (mcause 2, default 0)
 //   +MISALIGNED_ERRORS=<n> expected misaligned load/store traps (mcause 4/6, default 0)
@@ -196,6 +199,34 @@ module tb_top #(
     function automatic void sva_fail();
         sva_errors++;
     endfunction
+
+    // +NO_PIN_RESET=1: power-up as after FPGA configuration, with the reset
+    // button never pressed. Configuration (GSR) leaves every flop at its INIT
+    // value: the asynchronously reset flops (the pin synchronisers in rst_gen
+    // and clk_gen) at their reset value, flops without a reset at 0. A pin
+    // pulse that ends before the first clock edge (5 ns) gives the first group
+    // that state, and the strap synchronisers and latches are forced to 0 for
+    // that moment. The main initial block's later release of the pin is then a
+    // no-op.
+    initial begin
+        int npr;
+        if ($value$plusargs("NO_PIN_RESET=%d", npr) && npr != 0) begin
+            reset = 1'b0;
+            force `PRB_BOOT_STRAP_S1 = '0;
+            force `PRB_BOOT_STRAP_S2 = '0;
+            force `PRB_BOOT_STRAP_Q  = '0;
+            force `PRB_CLK_STRAP_FF  = '0;
+            force `PRB_CLK_STRAP_Q   = '0;
+            #0.1 reset = 1'b1;              // asynchronous set/clear, no clock edge
+            #0.1 reset = 1'b0;
+            #0.1;
+            release `PRB_BOOT_STRAP_S1;    // variables keep the forced 0 until
+            release `PRB_BOOT_STRAP_S2;    // their next clocked assignment
+            release `PRB_BOOT_STRAP_Q;
+            release `PRB_CLK_STRAP_FF;
+            release `PRB_CLK_STRAP_Q;
+        end
+    end
     logic [31:0] expected [0:MAX_SIG-1];
 
     // Boot (BOOT_ROM only): what the loader answered

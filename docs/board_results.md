@@ -163,11 +163,17 @@ These need wiring or a person at the board:
 - I2C (no target, no pull-ups) and SPI data (nothing on the Pmod).
 - PWM and input capture, GPIO pin input/output, the legacy telemetry UART on
   JB1.
-- The boot-mode and clock-select straps. They are latched only while the reset
-  pin (BTNC) is held. After JTAG configuration alone, BOOT reads 0 whatever
-  SW13/SW14 are set to, because the 2-cycle power-on reset ends before the
-  strap synchroniser has a sample. So the board always started in UART-loader
-  mode here.
+- The boot-mode and clock-select straps. In the RTL these bitstreams were
+  built from, they were latched only while the reset pin (BTNC) was held.
+  After JTAG configuration alone, BOOT read 0 whatever SW13/SW14 were set
+  to, because the 2-cycle power-on reset ended before the strap synchroniser
+  had a sample. So the board always started in UART-loader mode here.
+  **Fixed in the RTL, not yet confirmed on the board:** the power-on reset
+  is now held `POR_CYCLES` (16) clock edges after the pin releases
+  (`por_timer`, in `rst_gen` and `clk_gen`), so the latches see the
+  synchronised straps with no BTNC press. In simulation, `strap_por` and
+  `boot_strap_por` (with `+NO_PIN_RESET`) read BOOT = 0x200 and time out
+  respectively on the old RTL, and pass on the new one.
 - The LEDs and the 7-segment display (not looked at), the reset button.
 - The tests that need testbench-only models or hooks: `uart0`, `spi`,
   `i2c_*`, `gpio`, `timers`, `irq_ext`, `sysctl` (replaced by the rst/wdt

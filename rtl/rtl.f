@@ -1,5 +1,6 @@
 rtl/csr_pkg.sv
 rtl/clk_mux_gf.sv
+rtl/por_timer.sv
 rtl/clk_gen.sv
 rtl/rst_gen.sv
 rtl/alu.sv

@@ -158,9 +158,9 @@ make fw                      # legacy demo firmware -> build/fw/
 scripts/timing_sweep.sh <out_dir> <imem_hex>   # several implementation runs on one netlist
 ```
 
-Loading a program on a BOOT=rom board (boot-mode switches at 0; right
-after JTAG programming the straps read 0 anyway, see
-[docs/board_results.md](docs/board_results.md)):
+Loading a program on a BOOT=rom board (boot-mode switches SW13/SW14 at 0,
+the UART loader; the straps are read at JTAG configuration and on every
+BTNC press, see [docs/board_results.md](docs/board_results.md)):
 
 ```
 python3 scripts/load.py --port /dev/ttyUSB1 program.elf
@@ -179,7 +179,7 @@ python3 scripts/board_selftest.py run --port /dev/ttyUSB1
 
 | Item | Result |
 |---|---|
-| Tests | 76 (directed, unit and generated). All pass at HOLD = 0..3 with WAIT = 0, rand and 3 |
+| Tests | 78 (directed, unit and generated). All pass at HOLD = 0..3 with WAIT = 0, rand and 3 |
 | Lint | Verilator `-Wall`: 0 warnings in all five configurations (default, BOOT=rom, DMA_NCH=1, DMA_NCH=4, ASIC clock mux) |
 | Timing, default build | closed at 100 MHz: 6 of 6 implementation runs pass, worst WNS +0.225 ns |
 | Timing, BOOT=rom build | closed at 100 MHz: 6 of 6 runs pass, worst WNS +0.019 ns (the other five +0.101 or more) |

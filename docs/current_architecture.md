@@ -319,7 +319,7 @@ Channel CTRL: [0] EN, [1] SRC_INC, [2] DST_INC, [3] CIRC, [7:4] REQSEL,
 |---|---|
 | 0x00 | CHIP_ID ("CAV1" = 0x4341_5631) |
 | 0x04 | VERSION: {major[31:24], minor[23:16], patch[15:0]}, 0x0008_0000 = 0.8.0 |
-| 0x08 | BOOT: boot-mode strap [1:0], clock-select strap [8] (latched at reset) |
+| 0x08 | BOOT: boot-mode strap [1:0], clock-select strap [8], PLL lock [9] (straps latched during the power-on / pin reset) |
 | 0x0C | RST_CAUSE (W1C): pin, watchdog, software |
 | 0x10 | SW_RESET: write the key 0x5352_5354 to reset the system |
 | 0x20-0x2C | SCRATCH0-3: reset by the pin only, so they survive watchdog and software resets |
@@ -341,16 +341,23 @@ core, not on the bus. MTIP = mtime >= mtimecmp.
 
 ## 7. Clock and reset
 
-- **`clk_gen`:** the clock-select strap (sampled while reset is held) picks
-  bypass or a PLL slot. The FPGA build passes the board clock through. The
+- **`clk_gen`:** the clock-select strap (sampled during the power-on / pin
+  reset, which its own `por_timer` holds `POR_CYCLES` edges after the pin
+  releases) picks bypass or a PLL slot. The FPGA build passes the board clock through. The
   ASIC option (`CLK_TECH = "ASIC"`) uses the glitch-free mux `clk_mux_gf`,
   which is lint-checked but not yet used in a build.
 - **`rst_gen`:** `rst_por` (from the pin only: asynchronous assert,
-  synchronised release) and `rst_sys`, which also takes the stretched
+  synchronised release, then held `POR_CYCLES` clock edges, default 16, by
+  `por_timer`) and `rst_sys`, which also takes the stretched
   watchdog reset and the software reset. Every block resets on `rst_sys`.
   The reset cause, the scratch registers and the strap latch reset on
   `rst_por`, so they survive internal resets. Leaf flops use `rst_sys` as a
   synchronous reset.
+- **Straps and power-up:** the boot-mode and clock-select latches follow
+  their 2-flop synchronisers while `rst_por` (or `clk_gen`'s equivalent) is
+  high. After FPGA configuration nobody presses the reset pin, so the
+  `POR_CYCLES` hold is what gives the synchronisers time to sample; it must
+  be at least 4 (checked at elaboration).
 - Every asynchronous input goes through a 2-flop synchroniser: UART RX, I2C
   pads, GPIO, capture inputs, straps and the external interrupt line.
 
@@ -409,7 +416,9 @@ from the patched words. There is no `fence.i`.
   `WAIT=n|rand` adds wait states to every bus access, the core's and the
   DMA's. `BUS_HANG_ADDR` / `BUS_HANG_CYCLES` hold every access to one
   address (each access once, one master after the other). `BUS_VIP=1` adds
-  the Xilinx AXI protocol checker. The regression is run at HOLD = 0..3 with
+  the Xilinx AXI protocol checker. `+NO_PIN_RESET` powers up as after FPGA
+  configuration: no clock edge sees the reset pin high (`strap_por`,
+  `boot_strap_por`). The regression is run at HOLD = 0..3 with
   WAIT = 0, rand and 3.
 - Unit tests (`tb/unit/`): `clk_rst`; `axi_ic` (arbiter + demux with two
   random masters against a reference model, the only test that catches two
@@ -423,7 +432,9 @@ from the patched words. There is no `fence.i`.
   port A, CPU stall <= MAX_BURST, DMA wait <= 1, port-B collision warning),
   and the DMA engine (request stability, update only after a completed
   write, REMAINING never underflows, HT/TC only from an update, the abort
-  contract).
+  contract), and the strap latches (at the `rst_sys` release after a
+  power-on / pin reset they equal steady strap pins; they never change while
+  the system runs).
 - Verilator `--lint-only -Wall` runs in five configurations: default,
   BOOT=rom, DMA with 1 and with 4 channels, and the ASIC clock mux.
 
@@ -433,7 +444,8 @@ from the patched words. There is no `fence.i`.
   Done on the Basys 3 with the BOOT=rom bitstream: UART0, the boot ROM
   loader, the on-board self-test (50 directed tests, a 500 of 500 soak),
   the software reset and the watchdog. Not yet tested on the board: SPI
-  data, I2C, GPIO pins, PWM and capture, the strap switches, the legacy
+  data, I2C, GPIO pins, PWM and capture, the strap switches (the power-on
+  strap fix is in the RTL but not yet confirmed on the board), the legacy
   telemetry UART, the LEDs and the 7-segment display. The strap, SPI, GPIO,
   PWM and capture pins in the XDC stay provisional until they are wired.
 - No cache, no external memory. The bus is shared (one transaction at a

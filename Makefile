@@ -51,7 +51,7 @@ ARCH    := -march=rv32im_zicsr -mabi=ilp32
 RTL_F   := $(ROOT)/rtl/rtl.f
 RTL_SRC := $(addprefix $(ROOT)/,$(shell cat $(RTL_F)))
 TB_SV   := $(ROOT)/tb/commit_monitor.sv $(ROOT)/tb/uart_monitor.sv $(ROOT)/tb/core_sva.sv \
-           $(ROOT)/tb/bus_sva.sv $(ROOT)/tb/dma_sva.sv \
+           $(ROOT)/tb/bus_sva.sv $(ROOT)/tb/dma_sva.sv $(ROOT)/tb/strap_sva.sv \
            $(ROOT)/tb/i2c_target_model.sv \
            $(ROOT)/tb/spi_flash_model.sv $(ROOT)/tb/spi_echo_model.sv $(ROOT)/tb/spi_adc_model.sv \
            $(ROOT)/tb/tb_top.sv
@@ -140,7 +140,7 @@ $(BUILD)/tests/%/frames.txt: $(BUILD)/tests/%/plusargs.txt $(LOAD_PY)
 
 # ---------------------------------------------------------------- unit tests
 UNIT_DIR  := $(BUILD)/sim_unit
-UNIT_RTL_clk_rst := $(ROOT)/rtl/clk_mux_gf.sv $(ROOT)/rtl/clk_gen.sv $(ROOT)/rtl/rst_gen.sv
+UNIT_RTL_clk_rst := $(ROOT)/rtl/clk_mux_gf.sv $(ROOT)/rtl/por_timer.sv $(ROOT)/rtl/clk_gen.sv $(ROOT)/rtl/rst_gen.sv
 UNIT_RTL_axi_ic  := $(ROOT)/rtl/axi4_arb2.sv $(ROOT)/rtl/axi4_demux.sv
 UNIT_RTL_porta   := $(ROOT)/rtl/tcm_porta_arb.sv
 UNIT_RTL_dbus_tmo := $(ROOT)/rtl/dbus_axi_master.sv
@@ -261,7 +261,7 @@ lint:
 	    verilator --lint-only -Wall --top-module cpu_pipeline_top -GDMA_NCH=4 $(shell cat $(RTL_F))
 	@# the glitch-free mux branch of clk_gen is not elaborated in the FPGA build
 	docker run --rm -u $$(id -u):$$(id -g) -v $(ROOT):/w:ro -w /w $(LIBRELANE_IMAGE) \
-	    verilator --lint-only -Wall --top-module clk_gen -GCLK_TECH='"ASIC"' rtl/clk_mux_gf.sv rtl/clk_gen.sv
+	    verilator --lint-only -Wall --top-module clk_gen -GCLK_TECH='"ASIC"' rtl/clk_mux_gf.sv rtl/por_timer.sv rtl/clk_gen.sv
 
 # ---------------------------------------------------------------- bitstreams
 # One Vivado run each (vivado_impl.tcl: synth, opt, place, phys_opt, route,

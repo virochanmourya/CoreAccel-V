@@ -3,16 +3,19 @@
 // tb_clk_rst — unit test for rst_gen, clk_mux_gf and clk_gen (Vivado xsim)
 //
 //   1. rst_gen: asynchronous assert from the pin (no clock edge needed),
-//      release after 2 (rst_por) / 4 (rst_sys) clock edges, watchdog and
-//      software requests: rst_sys only, asserted 2 edges after the request,
-//      held STRETCH cycles; rst_por unaffected; a pin reset during an
-//      internal reset wins.
+//      release after POR_CYCLES (rst_por) / POR_CYCLES + 2 (rst_sys) clock
+//      edges, also for a pin pulse that no clock edge sees (power-up after
+//      FPGA configuration); watchdog and software requests: rst_sys only,
+//      asserted 2 edges after the request, held STRETCH cycles; rst_por
+//      unaffected; a pin reset during an internal reset wins.
 //   2. clk_mux_gf with two unrelated clocks (10 ns and 7 ns): sel toggled at
 //      random times; clk_out must never have a high or low phase shorter
 //      than the shorter input half-period, and once switched it must follow
 //      the selected clock edge for edge.
-//   3. clk_gen (CLK_TECH = "ASIC" and "FPGA"): the strap is latched only
-//      while the reset pin is held; the FPGA variant is a pure pass-through.
+//   3. clk_gen (CLK_TECH = "ASIC" and "FPGA"): the strap is latched while the
+//      reset pin is held and for POR_CYCLES edges after it, also when no
+//      clock edge sees the pin high, and ignored afterwards; the FPGA variant
+//      is a pure pass-through.
 //
 // Output ends with: RESULT PASS|FAIL test=clk_rst cycles=<n> checks=<n>
 // ============================================================================
@@ -34,6 +37,7 @@ module tb_clk_rst;
 
     // ------------------------------------------------------------ rst_gen
     localparam int STRETCH = 16;
+    localparam int POR     = 16;          // POR_CYCLES
     logic clk = 1'b0;
     always #5 clk = ~clk;
     always @(posedge clk) cycles++;
@@ -41,7 +45,7 @@ module tb_clk_rst;
     logic rst_pin = 1'b0, req_wdt = 1'b0, req_sw = 1'b0;
     logic rst_por, rst_sys;
 
-    rst_gen #(.STRETCH(STRETCH)) u_rst (
+    rst_gen #(.STRETCH(STRETCH), .POR_CYCLES(POR)) u_rst (
         .clk (clk), .rst_pin (rst_pin), .req_wdt (req_wdt), .req_sw (req_sw),
         .rst_por (rst_por), .rst_sys (rst_sys)
     );
@@ -90,10 +94,19 @@ module tb_clk_rst;
         #0.5;
         check(rst_por === 1'b1 && rst_sys === 1'b1, "release is not immediate");
         edges_until(rst_por, 1'b0, n);
-        check(n == 2, $sformatf("rst_por released after 2 edges (got %0d)", n));
+        check(n == POR, $sformatf("rst_por released after %0d edges (got %0d)", POR, n));
         check(rst_sys === 1'b1, "rst_sys still held when rst_por releases");
         edges_until(rst_sys, 1'b0, n);
         check(n == 2, $sformatf("rst_sys released 2 edges after rst_por (got %0d)", n));
+
+        // Pin pulse between two edges (no clock edge sees it high): the state
+        // after FPGA configuration with no button press. Same hold.
+        @(posedge clk); #2 rst_pin = 1'b1; #1 rst_pin = 1'b0; #0.5;
+        check(rst_por === 1'b1 && rst_sys === 1'b1, "edge-less pin pulse asserts both resets");
+        edges_until(rst_por, 1'b0, n);
+        check(n == POR, $sformatf("edge-less pulse: rst_por held %0d edges (got %0d)", POR, n));
+        edges_until(rst_sys, 1'b0, n);
+        check(n == 2, $sformatf("edge-less pulse: rst_sys 2 edges after rst_por (got %0d)", n));
 
         internal_reset(1'b1, lat, len);
         check(lat == 2, $sformatf("watchdog: rst_sys 2 edges after the request (got %0d)", lat));
@@ -103,14 +116,15 @@ module tb_clk_rst;
         check(len == STRETCH, $sformatf("software: rst_sys held %0d cycles (got %0d)", STRETCH, len));
 
         // Pin reset in the middle of an internal reset: both assert, and the
-        // release follows the pin (4 edges), not the stretcher.
+        // release follows the pin (POR + 2 edges), not the stretcher.
         pulse(req_sw);
         repeat (4) @(posedge clk);
         #2 rst_pin = 1'b1; #0.5;
         check(rst_por === 1'b1 && rst_sys === 1'b1, "pin during internal reset asserts rst_por");
         @(posedge clk); #3 rst_pin = 1'b0;
         edges_until(rst_sys, 1'b0, n);
-        check(n == 4, $sformatf("after pin release rst_sys releases after 4 edges (got %0d)", n));
+        check(n == POR + 2, $sformatf("after pin release rst_sys releases after %0d edges (got %0d)",
+                                      POR + 2, n));
         check(rst_por === 1'b0, "rst_por released");
     endtask
 
@@ -191,24 +205,31 @@ module tb_clk_rst;
     // ------------------------------------------------------------ clk_gen
     logic g_rst = 1'b1, g_strap = 1'b0;
     logic ga_clk, ga_sel, ga_lock, gf_clk, gf_sel, gf_lock;
-    clk_gen #(.CLK_TECH("ASIC")) u_gen_asic (
+    clk_gen #(.CLK_TECH("ASIC"), .POR_CYCLES(POR)) u_gen_asic (
         .clk_in (clk), .rst_pin (g_rst), .sel_strap (g_strap),
         .clk_out (ga_clk), .sel_q (ga_sel), .pll_lock (ga_lock)
     );
-    clk_gen #(.CLK_TECH("FPGA")) u_gen_fpga (
+    clk_gen #(.CLK_TECH("FPGA"), .POR_CYCLES(POR)) u_gen_fpga (
         .clk_in (clk), .rst_pin (g_rst), .sel_strap (g_strap),
         .clk_out (gf_clk), .sel_q (gf_sel), .pll_lock (gf_lock)
     );
     int fpga_diff = 0;
     always @(clk, gf_clk) #0.01 if (gf_clk !== clk) fpga_diff++;
 
-    task automatic gen_cycle(input bit strap_in_reset);
-        g_rst = 1'b1; g_strap = strap_in_reset;
-        repeat (6) @(posedge clk);
-        #3 g_rst = 1'b0;
-        repeat (4) @(posedge clk);
+    // edgeless = 1: the pin pulse ends before the next clock edge (power-up
+    // after FPGA configuration, no button press): only the POR hold samples.
+    task automatic gen_cycle(input bit strap_in_reset, input bit edgeless = 1'b0);
+        g_strap = strap_in_reset;
+        if (edgeless) begin
+            @(posedge clk); #2 g_rst = 1'b1; #1 g_rst = 1'b0;
+        end else begin
+            g_rst = 1'b1;
+            repeat (6) @(posedge clk);
+            #3 g_rst = 1'b0;
+        end
+        repeat (POR) @(posedge clk); #1;          // the hold window ends at edge POR
         check(ga_sel === strap_in_reset && gf_sel === strap_in_reset,
-              $sformatf("strap %0d latched in reset", strap_in_reset));
+              $sformatf("strap %0d latched in reset (edgeless %0d)", strap_in_reset, edgeless));
         g_strap = ~strap_in_reset;                // strap moves after reset
         repeat (8) @(posedge clk); #1;
         check(ga_sel === strap_in_reset && gf_sel === strap_in_reset,
@@ -226,6 +247,9 @@ module tb_clk_rst;
         gen_cycle(1'b1);
         gen_cycle(1'b0);
         gen_cycle(1'b1);
+        gen_cycle(1'b0, 1'b1);
+        gen_cycle(1'b1, 1'b1);
+        gen_cycle(1'b0, 1'b1);
         check(fpga_diff == 0, $sformatf("FPGA clk_gen is a pass-through (%0d diffs)", fpga_diff));
     endtask
 

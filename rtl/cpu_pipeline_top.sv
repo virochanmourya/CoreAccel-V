@@ -23,6 +23,8 @@ module cpu_pipeline_top #(
     parameter int    BAUD_RATE  = 115_200, // reset baud rate of UART0 and the legacy UART
     parameter int    DMA_NCH    = 2,       // DMA channels (1..8)
     parameter int    DMA_MAX_BURST = 4,    // reset value of the DMA's TCM port-A MAX_BURST
+    parameter int    POR_CYCLES = 16,      // power-on reset hold after the pin releases (>= 4):
+                                           // covers the strap synchronisers with no pin press
     // Boot configuration. Default (FPGA board build): reset at 0x0000_0000,
     // IMEM is a preloaded LUT-ROM, no boot ROM. BOOT=rom builds set
     // RESET_VECTOR = 0x0001_0000 (boot ROM present, UART loader) and
@@ -314,7 +316,7 @@ module cpu_pipeline_top #(
     // ========================================================================
     // Clock and reset generation
     // ========================================================================
-    clk_gen #(.CLK_TECH (CLK_TECH)) u_clk_gen (
+    clk_gen #(.CLK_TECH (CLK_TECH), .POR_CYCLES (POR_CYCLES)) u_clk_gen (
         .clk_in    (clk),
         .rst_pin   (reset),
         .sel_strap (clk_sel_strap),
@@ -323,7 +325,7 @@ module cpu_pipeline_top #(
         .pll_lock  (pll_lock)
     );
 
-    rst_gen u_rst_gen (
+    rst_gen #(.POR_CYCLES (POR_CYCLES)) u_rst_gen (
         .clk     (clk_core),
         .rst_pin (reset),
         .req_wdt (rst_req_wdt),

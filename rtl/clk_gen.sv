@@ -9,9 +9,11 @@
 //                                       out = in, lock = 1
 //   bypass / PLL --> glitch-free 2:1 mux --> clk_out (the single core clock)
 //
-//   The select comes from a strap pin, sampled only while the reset pin is
-//   asserted (2-FF synchronised to clk_in) and frozen afterwards, so the
-//   clock can only change during reset:
+//   The select comes from a strap pin (2-FF synchronised to clk_in), sampled
+//   while the reset pin is asserted and for POR_CYCLES clk_in edges after it
+//   releases (por_timer, as rst_gen's rst_por), and frozen afterwards, so the
+//   clock can only change during reset. The hold covers the synchroniser
+//   when no reset pin is pressed at all (after FPGA configuration):
 //     sel_strap = 0 : bypass (clk_in)        sel_strap = 1 : PLL output
 //   The PLL is used only once it reports lock.
 //
@@ -30,7 +32,8 @@
 // ============================================================================
 
 module clk_gen #(
-    parameter string CLK_TECH = "FPGA"
+    parameter string CLK_TECH   = "FPGA",
+    parameter int    POR_CYCLES = 16    // strap sampling after the pin releases (clk_in edges, >= 4)
 )(
     input  logic clk_in,       // reference clock (pad)
     input  logic rst_pin,      // reset pin, active high, asynchronous
@@ -40,18 +43,19 @@ module clk_gen #(
     output logic pll_lock      // PLL lock (empty slot: 1)
 );
 
-    // ---- Reset pin, synchronised to clk_in (async assert, sync release) ----
-    (* ASYNC_REG = "TRUE" *) logic [1:0] rst_ref_ff;
-    always_ff @(posedge clk_in or posedge rst_pin) begin
-        if (rst_pin) rst_ref_ff <= 2'b11;
-        else         rst_ref_ff <= {rst_ref_ff[0], 1'b0};
-    end
+    // ---- Reset pin on clk_in: async assert, sync release, POR_CYCLES hold ----
+    logic rst_ref;
+    por_timer #(.CYCLES (POR_CYCLES)) u_por (
+        .clk     (clk_in),
+        .rst_pin (rst_pin),
+        .rst_out (rst_ref)
+    );
 
-    // ---- Strap: 2-FF synchroniser, sampled only while the reset is held ----
+    // ---- Strap: 2-FF synchroniser, sampled only while rst_ref is high ----
     (* ASYNC_REG = "TRUE" *) logic [1:0] strap_ff;
     always_ff @(posedge clk_in) begin
         strap_ff <= {strap_ff[0], sel_strap};
-        if (rst_ref_ff[1]) sel_q <= strap_ff[1];
+        if (rst_ref) sel_q <= strap_ff[1];
     end
 
     // ---- PLL slot (empty): output = input, always locked ----

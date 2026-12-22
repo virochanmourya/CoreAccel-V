@@ -13,8 +13,10 @@ Writes into <outdir>:
                 (DBUS_ERRORS / ILLEGAL_ERRORS / MISALIGNED_ERRORS=<n> if the ELF
                  defines expected_dbus_errors / _illegal_errors / _misaligned_errors,
                  HOLD_EX_STORES=<n> if it defines test_hold_ex_stores;
-                BOOT=rom, BOOT_CASE=<n>, BOOT_MODE=<n>, TIMEOUT=<n> if it defines
-                test_boot_rom / test_boot_case / test_boot_mode / test_timeout)
+                BOOT=rom, BOOT_CASE=<n>, BOOT_MODE=<n>, CLK_SEL=<n>,
+                NO_PIN_RESET=<n>, TIMEOUT=<n> if it defines test_boot_rom /
+                test_boot_case / test_boot_mode / test_clk_sel /
+                test_no_pin_reset / test_timeout)
 
 Only PT_LOAD segments with file contents are emitted, routed by physical
 address. Anything outside IMEM/TCM is an error, so a stray section can never
@@ -160,6 +162,7 @@ def main():
     if "test_boot_rom" in symbols:         # run in the BOOT=rom snapshot (tb_top_rom)
         args.append("BOOT=rom")
     for sym, key in (("test_boot_case", "BOOT_CASE"), ("test_boot_mode", "BOOT_MODE"),
+                     ("test_clk_sel", "CLK_SEL"), ("test_no_pin_reset", "NO_PIN_RESET"),
                      ("test_timeout", "TIMEOUT")):   # TIMEOUT: wins over the Makefile's
         if sym in symbols:
             args.append("%s=%d" % (key, symbols[sym]))

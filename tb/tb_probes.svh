@@ -75,4 +75,12 @@
 `define PRB_WB_RD      dut.mem_wb_rd_addr
 `define PRB_WB_DATA    dut.wb_data
 
+// Strap synchronisers and latches: flops without a reset, so after FPGA
+// configuration they start at 0. +NO_PIN_RESET forces them to 0 at power-up.
+`define PRB_BOOT_STRAP_S1 dut.u_periph.u_sysctl.strap_s1
+`define PRB_BOOT_STRAP_S2 dut.u_periph.u_sysctl.strap_s2
+`define PRB_BOOT_STRAP_Q  dut.u_periph.u_sysctl.boot_q
+`define PRB_CLK_STRAP_FF  dut.u_clk_gen.strap_ff
+`define PRB_CLK_STRAP_Q   dut.u_clk_gen.sel_q
+
 `endif
