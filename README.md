@@ -181,10 +181,10 @@ python3 scripts/board_selftest.py run --port /dev/ttyUSB1
 |---|---|
 | Tests | 78 (directed, unit and generated). All pass at HOLD = 0..3 with WAIT = 0, rand and 3 |
 | Lint | Verilator `-Wall`: 0 warnings in all five configurations (default, BOOT=rom, DMA_NCH=1, DMA_NCH=4, ASIC clock mux) |
-| Timing, default build | closed at 100 MHz: 6 of 6 implementation runs pass, worst WNS +0.225 ns |
-| Timing, BOOT=rom build | closed at 100 MHz: 6 of 6 runs pass, worst WNS +0.019 ns (the other five +0.101 or more) |
-| Utilisation (timing runs) | default 6436 LUTs, 4928 FFs, 1 BRAM tile, 8 DSP48E1; BOOT=rom 7792 LUTs (1432 as LUTRAM), 5057 FFs |
-| Sweep vs single run | The timing and utilisation rows above are the worst of the six-run sweep (`scripts/timing_sweep.sh`, fixed reference IMEM image): default 6436 LUTs, BOOT=rom WNS +0.019 ns. [docs/reports/](docs/reports/) holds one `make bit` / `make bit-rom` run of a pre-release build of the v0.8.0 RTL (only the sysctl VERSION value differs) with default directives and the legacy demo firmware: default 6393 LUTs, BOOT=rom WNS +0.101 ns. The default build synthesises its IMEM image into LUT-ROM, so the LUT count follows the image, and WNS moves by about 0.15 ns between runs |
+| Timing, default build | closed at 100 MHz: 6 of 6 implementation runs pass, worst WNS +0.275 ns |
+| Timing, BOOT=rom build | closed at 100 MHz: 6 of 6 runs pass, worst WNS +0.142 ns |
+| Utilisation (timing runs) | default 6439 LUTs, 4932 FFs, 1 BRAM tile, 8 DSP48E1; BOOT=rom 7798 LUTs (1432 as LUTRAM), 5062 FFs |
+| Sweep vs single run | The timing and utilisation rows above are the worst of the six-run sweep (`scripts/timing_sweep.sh`, fixed reference IMEM image): default 6439 LUTs, BOOT=rom WNS +0.142 ns. [docs/reports/](docs/reports/) holds one `make bit` / `make bit-rom` run of a pre-release build of the v0.8.0 RTL (before the power-on strap fix and the redirect timing fix) with default directives and the legacy demo firmware: default 6393 LUTs, BOOT=rom WNS +0.101 ns. The default build synthesises its IMEM image into LUT-ROM, so the LUT count follows the image, and WNS moves by about 0.15 ns between runs |
 | On the board (Basys 3) | BOOT=rom bitstream: the UART loader and 50 directed tests on silicon (see [docs/board_results.md](docs/board_results.md)); 44 of the 46 that also run in xsim take exactly the same number of cycles (the other two depend on the start value of mcycle or on host timing); 10-loop soak, 500 of 500 passed |
 
 Timing is checked with six implementation runs (different placer and router
