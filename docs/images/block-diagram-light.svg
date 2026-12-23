@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 510" width="960" height="510" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<title id="t">CoreAccel-V block diagram</title>
+<desc id="d">A five-stage RV32IM core with a MAC unit and tightly coupled memory shares an AXI4 bus with a two-channel DMA controller. A bridge connects the bus to the APB4 peripherals.</desc>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5 L8 4 L0 7.5 Z" fill="#59636e"/></marker></defs>
+<rect x="10" y="10" width="940" height="250" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="30" y="36" font-size="14" font-weight="600" fill="#1f2328">Core: RV32IM_Zicsr, five-stage in-order pipeline</text>
+<rect x="30" y="60" width="120" height="52" rx="5" fill="#ffffff" stroke="#8c959f" stroke-dasharray="4 3"/>
+<text x="90.0" y="83.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">Boot ROM</text>
+<text x="90.0" y="100.0" font-size="11.5" text-anchor="middle" fill="#59636e">4 KB, optional</text>
+<rect x="30" y="170" width="120" height="56" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="90.0" y="195.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">IMEM</text>
+<text x="90.0" y="212.0" font-size="11.5" text-anchor="middle" fill="#59636e">8 KB</text>
+<rect x="200" y="60" width="80" height="52" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="240.0" y="83.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">IF</text>
+<text x="240.0" y="100.0" font-size="11.5" text-anchor="middle" fill="#59636e">fetch</text>
+<rect x="305" y="60" width="80" height="52" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="345.0" y="83.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">ID</text>
+<text x="345.0" y="100.0" font-size="11.5" text-anchor="middle" fill="#59636e">decode</text>
+<rect x="410" y="60" width="220" height="52" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="520.0" y="83.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">EX</text>
+<text x="520.0" y="100.0" font-size="11.5" text-anchor="middle" fill="#59636e">ALU, branches, forwarding</text>
+<rect x="680" y="60" width="170" height="52" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="765.0" y="83.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">MEM</text>
+<text x="765.0" y="100.0" font-size="11.5" text-anchor="middle" fill="#59636e">loads, stores, traps</text>
+<rect x="875" y="60" width="55" height="52" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="902.5" y="91.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">WB</text>
+<path d="M150 86 H199" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M150 198 H175 V100 H199" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M280 86 H304" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M385 86 H409" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M630 86 H679" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M850 86 H874" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<rect x="410" y="170" width="100" height="56" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="460.0" y="195.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">MUL / DIV</text>
+<text x="460.0" y="212.0" font-size="11.5" text-anchor="middle" fill="#59636e">RV32M</text>
+<rect x="530" y="170" width="100" height="56" rx="5" fill="#ddf4ff" stroke="#0969da"/>
+<text x="580.0" y="195.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">MAC unit</text>
+<text x="580.0" y="212.0" font-size="11.5" text-anchor="middle" fill="#59636e">72-bit acc.</text>
+<rect x="680" y="170" width="80" height="56" rx="5" fill="#ddf4ff" stroke="#0969da"/>
+<text x="720.0" y="195.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">TCM</text>
+<text x="720.0" y="212.0" font-size="11.5" text-anchor="middle" fill="#59636e">4 KB</text>
+<rect x="770" y="170" width="80" height="56" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="810.0" y="195.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">CSRs</text>
+<text x="810.0" y="212.0" font-size="11.5" text-anchor="middle" fill="#59636e">traps, timer</text>
+<path d="M460 112 V169" fill="none" stroke="#59636e" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M580 112 V169" fill="none" stroke="#59636e" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M720 112 V169" fill="none" stroke="#59636e" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M810 112 V169" fill="none" stroke="#59636e" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<path d="M680 198 H631" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="655" y="190" font-size="11.5" text-anchor="middle" fill="#59636e">port B</text>
+<text x="714" y="145" font-size="11.5" text-anchor="end" fill="#59636e">port A</text>
+<rect x="10" y="310" width="620" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="320.0" y="331.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">AXI4 shared bus</text>
+<text x="320.0" y="348.0" font-size="11.5" text-anchor="middle" fill="#59636e">2:1 round-robin arbiter, address decoder, error responder</text>
+<rect x="680" y="310" width="170" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="765.0" y="331.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">DMA</text>
+<text x="765.0" y="348.0" font-size="11.5" text-anchor="middle" fill="#59636e">2 channels</text>
+<path d="M340 260 V309" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="350" y="289" font-size="11.5" text-anchor="start" fill="#59636e">data accesses outside TCM</text>
+<path d="M90 310 V227" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="100" y="289" font-size="11.5" text-anchor="start" fill="#59636e">program load</text>
+<path d="M680 334 H631" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<path d="M720 310 V227" fill="none" stroke="#59636e" stroke-width="1.4" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="730" y="289" font-size="11.5" text-anchor="start" fill="#59636e">port A</text>
+<rect x="10" y="400" width="940" height="100" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="30" y="426" font-size="14" font-weight="600" fill="#1f2328">APB4 peripherals</text>
+<path d="M320 358 V399" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="330" y="383" font-size="11.5" text-anchor="start" fill="#59636e">AXI4-to-APB4 bridge</text>
+<rect x="30.0" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="82.75" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">UART0</text>
+<text x="82.75" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">16-byte FIFOs</text>
+<rect x="143.5" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="196.25" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">SPI</text>
+<text x="196.25" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">master</text>
+<rect x="257.0" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="309.75" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">I2C</text>
+<text x="309.75" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">master</text>
+<rect x="370.5" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="423.25" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">GPIO</text>
+<text x="423.25" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">16 pins</text>
+<rect x="484.0" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="536.75" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">Timers</text>
+<text x="536.75" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">PWM, capture</text>
+<rect x="597.5" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="650.25" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">System</text>
+<text x="650.25" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">reset, watchdog</text>
+<rect x="711.0" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="763.75" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">Legacy</text>
+<text x="763.75" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">display, UART</text>
+<rect x="824.5" y="438" width="105.5" height="48" rx="5" fill="#ffffff" stroke="#8c959f"/>
+<text x="877.25" y="459.0" font-size="14" font-weight="500" text-anchor="middle" fill="#1f2328">PLIC</text>
+<text x="877.25" y="476.0" font-size="11.5" text-anchor="middle" fill="#59636e">interrupts</text>
+<path d="M900 438 V198 H851" fill="none" stroke="#59636e" stroke-width="1.4" marker-end="url(#a)"/>
+<text x="892" y="383" font-size="11.5" text-anchor="end" fill="#59636e">external interrupt</text>
+</svg>
