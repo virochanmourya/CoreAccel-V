@@ -1,238 +1,146 @@
 # CoreAccel-V
 
-CoreAccel-V is a small RISC-V SoC written in SystemVerilog: a 5-stage
-RV32IM_Zicsr core with a custom multiply-accumulate (MAC) unit, tightly
-coupled data memory, an AXI4 / APB4 peripheral bus shared with a DMA
-controller, the usual microcontroller peripherals and a UART boot loader. It targets the Digilent
-Basys 3 (Xilinx Artix-7) at 100 MHz today. The goal is to take a single core
-to GDS on the GF180MCU open PDK. See [ROADMAP.md](ROADMAP.md).
+CoreAccel-V is a RISC-V system-on-chip written from scratch in SystemVerilog.
+It pairs a five-stage RV32IM core with a custom multiply-accumulate unit for
+signal processing, and adds DMA, interrupts, a UART boot loader and a set of
+microcontroller peripherals. It runs at 100 MHz on a Digilent Basys 3
+(Artix-7) FPGA board.
 
-Details: [docs/current_architecture.md](docs/current_architecture.md).
+The long-term goal is to take the design to layout on the open GF180MCU
+process. That work is planned in the [roadmap](ROADMAP.md).
 
-## Block diagram
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/block-diagram-dark.svg">
+  <img src="docs/images/block-diagram-light.svg" alt="Block diagram: the five-stage core with its MAC unit and tightly coupled memory shares an AXI4 bus with a two-channel DMA controller. A bridge connects the bus to the APB4 peripherals." width="100%">
+</picture>
 
-```mermaid
-flowchart TB
-  pins["clk · reset · straps"] --> clkrst["clk_gen + rst_gen"]
-  clkrst --> CORE
+## Overview
 
-  subgraph CORE["CoreAccel-V core · RV32IM + Zicsr · 5-stage pipeline"]
-    direction LR
-    ROM["Boot ROM 4 KB"] --> IF
-    IMEM["IMEM 8 KB"] --> IF
-    IF --> ID --> EX --> MEM --> WB
-    EX --- MD["MUL / DIV"]
-    EX --- MAC["MAC unit<br/>72-bit accumulator"]
-    EX <-->|"port A"| PA["port-A arbiter<br/>CPU / DMA"]
-    PA <--> TCM["TCM 4 KB<br/>dual-port"]
-    TCM -->|"port B"| MAC
-    MEM --- CSR["CSRs · traps<br/>mtimer"]
-  end
-
-  CORE -->|"AXI4 master 0"| ARB["AXI4 2:1 arbiter<br/>shared bus · one transaction"]
-  DMA["DMA · 2 channels"] -->|"AXI4 master 1"| ARB
-  DMA <-->|"TCM port A"| PA
-  ARB --> DEMUX["AXI4 demux"]
-  DEMUX --> DEF["Default slave<br/>(DECERR)"]
-  DEMUX --> WIN["IMEM write window"]
-  WIN -->|"program load"| CORE
-  DEMUX --> BR["AXI4 → APB4 bridge"]
-  BR --> APB
-
-  subgraph APB["APB4 peripherals · 4 KB slots"]
-    direction LR
-    LEG["Legacy page"]
-    UART["UART0"]
-    SPI["SPI master"]
-    I2C["I2C master"]
-    GPIO["GPIO ×16"]
-    TMR["Timers · PWM · capture"]
-    DMAR["DMA registers"]
-    SYS["Sysctl + watchdog"]
-    PLIC["PLIC"]
-  end
-
-  PLIC -->|"external IRQ"| CORE
-  DMAR --- DMA
-  UART -->|"FIFO requests"| DMA
-  SPI -->|"FIFO requests"| DMA
-  TMR -->|"match pulses"| DMA
-
-  classDef bootrom fill:#fde2c4,stroke:#d9822b,color:#000
-  class ROM,WIN bootrom
-```
-
-Orange blocks: BOOT=rom build only.
-
-## Features
-
-- **Core:** RV32I + M + Zicsr, machine mode, 5-stage in-order pipeline.
-  Forwarding to EX, a one-bubble load-use stall, branches resolved in EX
-  (2-cycle penalty), precise traps taken in MEM, MRET, and timer and
-  external (PLIC) interrupts.
-- **MAC unit (CUSTOM-0):** `acc += rs1 x TCM[rs2]` into a 72-bit
-  saturating accumulator. The second operand streams from the TCM's second
-  port. There are saturating and rounding/shifting reads and a sticky
-  overflow flag.
-- **Memory:** Harvard. 8 KB IMEM for code, and a 4 KB TCM (block RAM, dual
-  port) for all data and the stack.
-- **Bus:** a shared AXI4 bus with two masters, the core and the DMA. A 2:1
-  round-robin arbiter passes one transaction at a time. Each master has a
-  256-cycle timeout, which counts only while that master owns the bus (or
-  waits behind the other master's timed-out transaction). The AXI4
-  demultiplexer has a decode-error default slave, and an AXI4-to-APB4
-  bridge feeds 4 KB peripheral slots. Every CPU bus error becomes a precise
-  access fault.
-- **DMA:** 2 channels, one word per beat, between any two word addresses
-  (TCM through a shared TCM port A, everything else over the bus).
-  Software, FIFO-level (SPI, UART0) and timer-match triggers, circular
-  mode, half/full-transfer, error and overrun flags with interrupts
-  (PLIC source 6). The CPU is stalled for at most MAX_BURST cycles in a
-  row when both want TCM port A.
-- **Peripherals:** UART0 (FIFOs, interrupts), SPI master (modes 0-3, 2 chip
-  selects), I2C master, 16 GPIO with edge and level interrupts, two 32-bit
-  timers, 4 PWM outputs, 2 capture inputs, a PLIC, system control (IDs,
-  straps, reset cause, software reset, watchdog), and the original legacy
-  page (bit-bang I2C, telemetry UART, 7-segment display).
-- **Clock, reset, boot:** clock-select strap, reset generator with reset
-  causes, and two builds. The default build runs from IMEM. The BOOT=rom
-  build adds a boot ROM with a CRC-checked UART loader, a writable IMEM and
-  a host script (`scripts/load.py`).
-
-## Memory map
-
-| Address | What |
+| Part | Details |
 |---|---|
-| 0x0000_0000 | IMEM, 8 KB (instruction fetch only) |
-| 0x0001_0000 | boot ROM, 4 KB (BOOT=rom build) |
-| 0x1000_0000 | IMEM write window, 8 KB, word writes only (BOOT=rom build) |
-| 0x8000_0000 | TCM, 4 KB (data, stack) |
-| 0xC000_0000 | legacy page; mtime/mtimecmp at 0xC000_0100 (core-local) |
-| 0xC000_1000 | UART0 |
-| 0xC000_2000 | SPI |
-| 0xC000_3000 | I2C |
-| 0xC000_4000 | GPIO |
-| 0xC000_5000 | timers, PWM, capture |
-| 0xC000_6000 | DMA controller |
-| 0xC000_8000 | system control and watchdog |
-| 0xC400_0000 | PLIC |
-| other | access fault |
+| Core | RV32IM_Zicsr, machine mode, five-stage in-order pipeline with forwarding and precise traps |
+| MAC unit | 32 × 32-bit signed multiply into a 72-bit saturating accumulator, with the second operand streamed from memory |
+| Memory | 8 KB instruction memory and 4 KB dual-port data memory (TCM) |
+| Interconnect | AXI4 bus shared by the core and the DMA, with an APB4 bridge to the peripherals |
+| DMA | 2 channels, triggered by software, FIFO level or timer, with a circular mode |
+| Peripherals | UART, SPI, I2C, 16 GPIO, 2 timers, 4 PWM outputs, 2 capture inputs, interrupt controller (PLIC), watchdog |
+| Boot | Program built into the bitstream, or loaded over UART by a boot ROM with CRC checking |
 
-Register maps: [docs/current_architecture.md](docs/current_architecture.md#6-peripherals-and-register-maps).
+### The MAC unit
 
-## Tools
+The MAC unit is driven by custom instructions on the CUSTOM-0 opcode. Each
+`MAC` multiplies a register by a word that the unit reads from TCM through
+its own port, so the second operand needs no separate load. The result can be
+read back with rounding, shifting and saturation in one instruction.
 
-| Tool | Used for |
-|---|---|
-| Vivado 2026.1 (xsim) | simulation, synthesis, implementation |
-| Verilator (in the LibreLane container `ghcr.io/librelane/librelane:3.0.17`, via Docker) | lint only |
-| xPack `riscv-none-elf-gcc` 15.2 | tests, boot ROM, firmware (`RISCV_PREFIX` in the Makefile) |
-| Python 3 | hex conversion, test generator, loader (`pyserial` for `load.py --port`) |
+[`firmware/mac_intrinsics.h`](firmware/mac_intrinsics.h) wraps the instructions
+for C. A Q15 dot product looks like this:
 
-### Toolchain paths
+```c
+#include "mac_intrinsics.h"
 
-The install paths in the `Makefile` and the scripts are examples from one
-machine. Override them for yours; the defaults need not exist:
-
-| Variable | Default | Read by | If it does not exist |
-|---|---|---|---|
-| `RISCV_PREFIX` | `/opt/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-` | `Makefile` | set it (for example `RISCV_PREFIX=riscv-none-elf-` for a toolchain on `PATH`) |
-| `GCC` | the same toolchain's `riscv-none-elf-gcc` | `scripts/board_selftest.py` | `riscv-none-elf-gcc` on `PATH` |
-| `VIVADO_SETTINGS` | `/tools/Xilinx/2026.1/Vivado/settings64.sh` | `Makefile`, `scripts/board_selftest.py`, `scripts/timing_sweep.sh` | skipped; the `vivado` / `xsim` on `PATH` are used |
-| `LIBRELANE_IMAGE` | `ghcr.io/librelane/librelane:3.0.17` | `Makefile` (`make lint`) | pulled by Docker |
-
-For example: `make regress VIVADO_SETTINGS=/opt/Xilinx/2026.1/Vivado/settings64.sh`,
-or `GCC=riscv-none-elf-gcc python3 scripts/board_selftest.py build`.
-
-## Commands
-
-```
-make regress                 # build and run every test, print a summary
-HOLD=2 WAIT=rand make regress  # the same with stores held in EX and random bus wait states
-make test T=boot_uart        # one test (tests/<name>.S, or a unit test tb/unit/tb_<name>.sv)
-make lint                    # Verilator -Wall, five configurations: default, BOOT=rom, DMA_NCH=1, DMA_NCH=4, ASIC clock mux
-make bootrom                 # boot/loader.S -> build/boot/bootrom.hex
-make bit                     # default bitstream + reports -> build/bit/default/
-make bit-rom                 # BOOT=rom bitstream (115200 baud loader) -> build/bit/rom/
-make fw                      # legacy demo firmware -> build/fw/
-scripts/timing_sweep.sh <out_dir> <imem_hex>   # several implementation runs on one netlist
+int32_t dot_q15(const int32_t *x, const int32_t *coeff, uint32_t n)
+{
+    mac_clear();
+    for (uint32_t i = 0; i < n; i++)
+        mac_multiply_accumulate(x[i], &coeff[i]);   /* acc += x[i] * coeff[i] */
+    return mac_read_q15();                          /* round, shift by 15, saturate */
+}
 ```
 
-Loading a program on a BOOT=rom board (boot-mode switches SW13/SW14 at 0,
-the UART loader; the straps are read at JTAG configuration and on every
-BTNC press, see [docs/board_results.md](docs/board_results.md)):
+## Results
 
-```
-python3 scripts/load.py --port /dev/ttyUSB1 program.elf
-```
+Implementation results for the Artix-7 xc7a35t at 100 MHz, using Vivado 2026.1:
 
-On-board self-test (directed tests on the board through the loader, each
-compared with the same image in xsim):
+| Build | Worst setup slack | LUTs | Flip-flops | Block RAM | DSP slices |
+|---|---|---|---|---|---|
+| Default | +0.275 ns | 6,439 (31%) | 4,932 (12%) | 1 | 8 |
+| With boot ROM | +0.142 ns | 7,798 (37%) | 5,062 (12%) | 1 | 8 |
 
-```
-python3 scripts/board_selftest.py build                # images -> build/board/
-python3 scripts/board_selftest.py sim                  # same images in xsim
-python3 scripts/board_selftest.py run --port /dev/ttyUSB1
-```
+Slack is the worst of six place-and-route runs, all of which meet timing.
+[How these were measured](docs/reports/README.md).
+
+The regression has 78 tests: directed assembly programs, a random test
+generator for multiply and divide, and unit testbenches. All of them pass with
+SystemVerilog assertions enabled, at every combination of pipeline stalls and
+bus wait states in the test plan. Verilator lint is clean.
 
 ## Status
 
-| Item | Result |
+Every block passes in simulation. Bring-up on the board is still in
+progress:
+
+| Block | Simulation | Basys 3 |
+|---|---|---|
+| Core, MAC unit, memories, traps and interrupts | Passing | Passing |
+| DMA, UART, boot loader, watchdog, software reset | Passing | Passing |
+| SPI, I2C, GPIO pins, PWM and capture | Passing | Not tested yet |
+| Boot-mode and clock-select switches | Passing | Fix in RTL, not confirmed yet |
+
+On the board, 50 self-tests pass, and they passed 500 out of 500 times in a
+30-minute soak. These runs used a pre-release build of v0.8.0. The
+[board results](docs/board_results.md) list every test with its cycle count
+next to simulation.
+
+Known limitations:
+
+- The AXI4 bus carries one transaction at a time.
+- There is no cache, external memory or `fence.i`.
+- Booting from SPI flash is not implemented.
+- Pin assignments for the untested peripherals may still change.
+
+## Getting started
+
+You need Vivado 2026.1, the xPack `riscv-none-elf-gcc` 15.2 toolchain and
+Python 3. Docker is needed only for lint. If your tools are not in the default
+locations, set the paths described in the
+[getting started guide](docs/getting_started.md#tool-paths).
+
+Run the tests:
+
+```sh
+git clone https://github.com/virochanmourya/CoreAccel-V.git
+cd CoreAccel-V
+make test T=alu_basic    # one test
+make regress             # all tests, with a summary
+```
+
+Build the bitstream with the boot ROM, program the board over USB, and load a
+program over UART:
+
+```sh
+make bit-rom
+vivado -mode batch -source scripts/board_program.tcl -tclargs build/bit/rom/cpu_pipeline_top.bit
+python3 scripts/load.py --port /dev/ttyUSB1 program.elf
+```
+
+The [getting started guide](docs/getting_started.md) covers the other builds,
+the test options and the on-board self-test.
+
+## Documentation
+
+| Document | Contents |
 |---|---|
-| Tests | 78 (directed, unit and generated). All pass at HOLD = 0..3 with WAIT = 0, rand and 3 |
-| Lint | Verilator `-Wall`: 0 warnings in all five configurations (default, BOOT=rom, DMA_NCH=1, DMA_NCH=4, ASIC clock mux) |
-| Timing, default build | closed at 100 MHz: 6 of 6 implementation runs pass, worst WNS +0.275 ns |
-| Timing, BOOT=rom build | closed at 100 MHz: 6 of 6 runs pass, worst WNS +0.142 ns |
-| Utilisation (timing runs) | default 6439 LUTs, 4932 FFs, 1 BRAM tile, 8 DSP48E1; BOOT=rom 7798 LUTs (1432 as LUTRAM), 5062 FFs |
-| Sweep vs single run | The timing and utilisation rows above are the worst of the six-run sweep (`scripts/timing_sweep.sh`, fixed reference IMEM image): default 6439 LUTs, BOOT=rom WNS +0.142 ns. [docs/reports/](docs/reports/) holds one `make bit` / `make bit-rom` run of a pre-release build of the v0.8.0 RTL (before the power-on strap fix and the redirect timing fix) with default directives and the legacy demo firmware: default 6393 LUTs, BOOT=rom WNS +0.101 ns. The default build synthesises its IMEM image into LUT-ROM, so the LUT count follows the image, and WNS moves by about 0.15 ns between runs |
-| On the board (Basys 3) | BOOT=rom bitstream: the UART loader and 50 directed tests on silicon (see [docs/board_results.md](docs/board_results.md)); 44 of the 46 that also run in xsim take exactly the same number of cycles (the other two depend on the start value of mcycle or on host timing); 10-loop soak, 500 of 500 passed |
-
-Timing is checked with six implementation runs (different placer and router
-directives) on the same netlist, because one run moves by about 0.15 ns.
-
-## Known limitations / not done yet
-
-- **Board testing so far is the CPU, memories, interrupts, system control,
-  DMA and UART0 only.** Nothing was wired to the board: I2C, SPI data,
-  PWM/capture, GPIO pins, the strap switches and the LEDs/7-segment display
-  are not tested on the board yet (see
-  [docs/board_results.md](docs/board_results.md)).
-- **Provisional pins:** the strap, SPI, GPIO, PWM and capture pins in
-  `constraints/cpu_pipeline_top.xdc` are placeholders until the board
-  bring-up.
-- **No cache, no external memory.** These are later stages; see
-  [ROADMAP.md](ROADMAP.md).
-- **Shared bus:** the interconnect is a 2-master shared bus. It carries one
-  transaction at a time: no per-slave arbitration and no outstanding
-  transactions, so a DMA transfer to one slave also holds the bus for the
-  other. Because both masters are single-outstanding, a fault that lets
-  two transactions overlap shows only in the arbiter's unit test
-  (`axi_ic`), not in the system tests.
-- **DMA is not pipelined:** each beat reads, then writes, and asks for TCM
-  port A for single cycles. So in the SoC the CPU is never stalled two
-  cycles in a row by the DMA, and the MAX_BURST bound is reached only in
-  the port-A unit test (`porta`).
-- No `fence.i`. IMEM is writable only in the BOOT=rom build, through the
-  window.
-- The SPI-flash boot modes (2 and 3) fall back to the UART loader.
-- **ASIC items:** the IMEM and boot ROM need SRAM/ROM macros, and their
-  synchronous read needs a re-pipelined fetch stage. Also open: register
-  file reset, reset style and reset tree, a CDC review of the synchronisers,
-  and the pads. A pre-layout synthesis and timing study on GF180MCU has been
-  done; place and route has not.
-- `firmware/` is a legacy demo for the original peripheral page. It is not
-  part of the verification flow. See [firmware/README.md](firmware/README.md).
+| [Getting started](docs/getting_started.md) | Tools, builds, tests, loading programs |
+| [Architecture](docs/current_architecture.md) | Pipeline, MAC instructions, memory map, registers, boot protocol, verification |
+| [Board results](docs/board_results.md) | What has been tested on the Basys 3 |
+| [Implementation reports](docs/reports/README.md) | Timing, utilisation and power |
+| [Roadmap](ROADMAP.md) | Remaining bring-up, ASIC flow, later features |
 
 ## Repository layout
 
 ```
-rtl/          SystemVerilog sources (rtl/rtl.f is the file list)
-tb/           testbench: harness, monitors, SVA, bus and device models, unit tests
-tests/        directed assembly tests (tests/common: harness macros, linker script)
-boot/         boot ROM loader and its linker script
-scripts/      hex conversion, test generator, loader, Vivado scripts
-constraints/  Basys 3 XDC
-docs/         architecture, future-scope study, implementation reports
-firmware/     legacy ECG demo firmware
-gui/          host GUI for the legacy demo's telemetry stream
+rtl/          SystemVerilog sources
+tb/           Testbench, assertions, device models and unit tests
+tests/        Directed assembly tests
+boot/         Boot ROM loader
+firmware/     Board self-test, and the original ECG demo
+gui/          Desktop viewer for the ECG demo
+scripts/      Program loader, test and Vivado scripts
+constraints/  Basys 3 pin and timing constraints
+docs/         Documentation and implementation reports
 ```
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

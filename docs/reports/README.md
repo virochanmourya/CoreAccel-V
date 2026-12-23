@@ -15,9 +15,19 @@ slightly. Local paths and the host name have been removed.
 | default (`make bit`) | +0.167 ns | +0.027 ns | 6393 (30.7%) | 24 | 4927 | 1 | 8 | 0.147 W |
 | BOOT=rom (`make bit-rom`) | +0.101 ns | +0.035 ns | 7792 (37.5%) | 1432 | 5057 | 1 | 8 | 0.154 W |
 
-One implementation run varies by about 0.15 ns. The timing sign-off numbers
-in the top-level README come from six runs with different placer and router
-directives on a fixed reference image (`scripts/timing_sweep.sh`).
+## Six-run sweep
+
+One implementation run varies by about 0.15 ns, so the results in the
+[top-level README](../../README.md#results) come from six runs with different
+placer and router directives on one netlist, with a fixed reference IMEM image
+(`scripts/timing_sweep.sh`). They were made after the power-on strap fix and
+the redirect timing fix, which the single-run reports above do not include.
+All six runs of each build meet timing:
+
+| Build | Worst WNS | Slice LUTs | LUT as memory | Registers | Block RAM tiles | DSP48E1 |
+|---|---|---|---|---|---|---|
+| default | +0.275 ns | 6439 | not recorded | 4932 | 1 | 8 |
+| BOOT=rom | +0.142 ns | 7798 | 1432 | 5062 | 1 | 8 |
 
 Files: `default/` and `rom/`, each with `timing_summary.txt`,
 `utilization.txt` and `power.txt`.
